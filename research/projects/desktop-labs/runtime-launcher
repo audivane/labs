@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+exe=$(realpath -- "$0")
+bin=$(dirname -- "$exe")
+lab="$bin/../lib/audivane-labs"
+unset PYTHONHOME PYTHONPATH VIRTUAL_ENV
+export PYTHONNOUSERSITE=1 PYTHONSAFEPATH=1 PYTHONDONTWRITEBYTECODE=1
+exec "$lab/runtime/bin/python3" -I -B "$lab/launcher.py" "$exe" "$@"

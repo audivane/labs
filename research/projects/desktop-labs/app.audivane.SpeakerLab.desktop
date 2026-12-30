@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=Audivane Speaker Lab
+Comment=Design and audition virtual speakers
+Type=Application
+Exec=audivane-speaker-lab
+Icon=audivane-speaker-lab
+Terminal=false
+StartupWMClass=audivane-speaker-lab
+Categories=AudioVideo;Audio;
+Keywords=Loudspeaker;amplifier;simulation;

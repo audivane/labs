@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Build the standalone release tree and package one or more Linux formats.
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+out=$(realpath -m "${1:?Usage: build-linux OUTPUT [archlinux deb rpm]}")
+shift
+cd "$here/../../.."
+[[ $(uname -sm) == "Linux x86_64" ]] || { echo "Expected an x86-64 Linux host" >&2; exit 1; }
+lab=research/projects/speaker-lab
+export RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }--remap-path-prefix=$HOME=/build --remap-path-prefix=$PWD=/src"
+cargo build --locked --release --manifest-path "$here/Cargo.toml" --target-dir "$here/target"
+cargo build --locked --release --manifest-path "$lab/amp/Cargo.toml" --target-dir "$lab/amp/target"
+RUSTFLAGS="--remap-path-prefix=$HOME=/build --remap-path-prefix=$PWD=/src" \
+    cargo build --locked --release --manifest-path "$lab/portable/Cargo.toml" \
+    --target wasm32-unknown-unknown --target-dir "$lab/portable/target"
+(cd cal/web && npm ci --no-audit --no-fund && npm run build)
+export LABS_UI="$here/target/release/audivane-labs-ui"
+export SPEAKER_AMP="$PWD/$lab/amp/target/release/speaker-amp"
+exec "$here/build-arch" "$out" "$@"

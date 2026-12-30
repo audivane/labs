@@ -1,0 +1,61 @@
+[package]
+name = "audivane-dsp-core"
+description = "Pure f64 DSP for Audivane DSP: EQ, convolution, upsampling, dither, loudness"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+# No I/O, no threads, no allocation on the audio path. Everything here must be
+# testable offline.
+[dependencies]
+audivane-protocol.workspace = true
+rustfft.workspace = true
+realfft.workspace = true
+serde = { workspace = true, optional = true }
+serde_json.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
+
+# WaitOnAddress/WakeByAddressAll for the channel workers.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_System_Threading"] }
+
+# WASM SIMD FFT for the threaded browser target only, so the feature never
+# unifies into native or scalar wasm builds.
+[target.wasm32-wasip1-threads.dependencies]
+rustfft = { workspace = true, features = ["wasm_simd"] }
+
+[target.'cfg(not(all(target_arch = "wasm32", target_os = "unknown")))'.dependencies]
+audivane-live-codec = { path = "../live-codec" }
+
+[dev-dependencies]
+# Golden-output digests (tests/harmonics/harmonics_golden.rs). Already in the
+# workspace lock through the other crates.
+sha2 = "0.10"
+
+[features]
+# Long playback qualification (clipping sweeps, optional music corpus): test
+# code only, outside the routine suite. See DEV.md.
+qualification = []
+# Synchronize worker hand-backs in dependent crates' render tests.
+test-worker-sync = []
+# The Class AB research tool (`examples/classab_research.rs`,
+# docs/classab-research.md): admission arms, the stereo exchange length and
+# callback timing, with the solver itself unchanged. Never part of a shipped
+# build.
+classab-research = []
+# Adds the solver ablations and the per-sample trace for offline renders.
+# These hooks sit in the solver's inner loop, so time with
+# `classab-research` alone.
+classab-research-solver = ["classab-research"]
+# Offline stock references for the custom circuit reference runner. Never
+# part of a shipped build.
+custom-circuit-research = []
+# Offline, transactional solves with an external current law.
+offline-coupled-load = []
+offline-physical-speaker = ["offline-coupled-load", "coupled-fit"]
+# Streaming 48 kHz speaker surrogate. Also enables native playback.
+coupled-fit = ["dep:serde"]

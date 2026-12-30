@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=Audivane Roomcal
+Comment=Measure your room, speakers and ear responses
+Type=Application
+Exec=audivane-roomcal
+Icon=audivane-roomcal
+Terminal=false
+StartupWMClass=audivane-roomcal
+Categories=AudioVideo;Audio;
+Keywords=Room calibration;microphone;BRIR;HRTF;

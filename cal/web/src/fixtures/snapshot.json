@@ -1,0 +1,1031 @@
+{
+ "rev": 98,
+ "server_time": 1798604260701,
+ "server": {
+  "version": "0.1.0",
+  "urls": {
+   "local": "http://127.0.0.1:8790/?k=3f9c0d2e8a7b4c1f9e6d5a4b3c2d1e0f",
+   "lan": [
+    "http://192.168.1.20:8790/?k=3f9c0d2e8a7b4c1f9e6d5a4b3c2d1e0f",
+    "http://roomcal-host.local:8790/?k=3f9c0d2e8a7b4c1f9e6d5a4b3c2d1e0f"
+   ]
+  },
+  "secure": false,
+  "dry": true,
+  "dir": "~/.local/share/roomcal"
+ },
+ "session": {
+  "name": "living-room",
+  "migrated_from": null
+ },
+ "sessions": [
+  {
+   "name": "living-room",
+   "modified": 1798604260699,
+   "runs": 9
+  }
+ ],
+ "step": "spread",
+ "setup": {
+  "playback": {
+   "backend": "dry",
+   "device": null,
+   "channels": null,
+   "targets": {
+    "L": [
+     {
+      "device": "master",
+      "channel": 0
+     }
+    ],
+    "R": [
+     {
+      "device": "master",
+      "channel": 1
+     }
+    ]
+   }
+  },
+  "capture": {
+   "backend": "dry",
+   "device": "hw:CARD=USB,DEV=0",
+   "channels": 2,
+   "mic_ch": 0
+  },
+  "mic_cal": {
+   "name": "example-mic.txt",
+   "points": 7,
+   "lo_hz": 10.0,
+   "hi_hz": 20000.0
+  },
+  "sub": "in_path",
+  "room": {
+   "L": {
+    "x": -100.0,
+    "y": 173.2,
+    "z": 0.0
+   },
+   "R": {
+    "x": 100.0,
+    "y": 173.2,
+    "z": 0.0
+   },
+   "S": null,
+   "assumed": false
+  },
+  "level_dbfs": -12.0,
+  "verify_level_dbfs": -12.0,
+  "burst_dbfs": -12.0,
+  "f1_hz": 20.0,
+  "sweep_s": 3.0,
+  "gap_s": 2.2,
+  "preroll_s": 1.0,
+  "countdown_s": 10,
+  "auto_next": false,
+  "sub_phase": "180",
+  "phase_settings": [
+   "0",
+   "90",
+   "180",
+   "270"
+  ],
+  "pattern": "ring",
+  "reach_cm": 30.0,
+  "step_cm": 15.0
+ },
+ "devices": {
+  "scanned_at": 1798604258586,
+  "tools": {
+   "arecord": false,
+   "pw_record": false,
+   "pw_dump": false,
+   "avdsp": null
+  },
+  "audivane": {
+   "running": true,
+   "error": null,
+   "measure_run": true,
+   "volume_db": -10.0,
+   "outputs": [
+    {
+     "device": "master",
+     "label": "dry run: main output",
+     "role": "master",
+     "state": "ready",
+     "resolved": "hw:CARD=USB,DEV=0",
+     "output_channels": [
+      0,
+      1
+     ]
+    },
+    {
+     "device": "hw:CARD=USB_1,DEV=0",
+     "label": "dry run: follower",
+     "role": "follower",
+     "state": "locked",
+     "resolved": "hw:CARD=USB_1,DEV=0",
+     "output_channels": [
+      0,
+      1
+     ],
+     "trim_ms": 0.0
+    }
+   ]
+  },
+  "playback": [],
+  "capture": [
+   {
+    "backend": "alsa",
+    "id": "hw:CARD=USB,DEV=0",
+    "label": "dry run: USB Audio",
+    "channels": 2,
+    "rate_ok": true
+   }
+  ]
+ },
+ "checks": {
+  "mic": {
+   "at": 1798604258687,
+   "target": "L",
+   "level_dbfs": -12.0,
+   "peak_dbfs": [
+    -6.0,
+    -56.9
+   ],
+   "noise_dbfs": [
+    -70.2,
+    -70.3
+   ],
+   "snr_db": [
+    52.2,
+    0.4
+   ],
+   "mic_snr_db": 52.2,
+   "clip": false,
+   "advice": "quieter"
+  },
+  "level": {
+   "L": {
+    "at": 1798604258759,
+    "target": "L",
+    "level_dbfs": -12.0,
+    "peak_dbfs": [
+     -6.0,
+     -56.9
+    ],
+    "noise_dbfs": [
+     -70.2,
+     -70.3
+    ],
+    "snr_db": [
+     52.2,
+     0.4
+    ],
+    "mic_snr_db": 52.2,
+    "clip": false,
+    "advice": "quieter"
+   },
+   "R": {
+    "at": 1798604258835,
+    "target": "R",
+    "level_dbfs": -12.0,
+    "peak_dbfs": [
+     -6.0,
+     -56.4
+    ],
+    "noise_dbfs": [
+     -70.3,
+     -70.2
+    ],
+    "snr_db": [
+     52.3,
+     0.3
+    ],
+    "mic_snr_db": 52.3,
+    "clip": false,
+    "advice": "quieter"
+   }
+  },
+  "heard": {}
+ },
+ "setup_done": {
+  "devices": true,
+  "mic": true,
+  "room": true,
+  "level": false,
+  "heard": true,
+  "safety": true
+ },
+ "burst_error": null,
+ "safety": {
+  "min_dbfs": -60.0,
+  "max_dbfs": -6.0,
+  "confirmed": null,
+  "needs_confirm": false,
+  "reason": null,
+  "level_dbfs": -12.0,
+  "routes": {
+   "L": [
+    [
+     "hw:CARD=USB,DEV=0",
+     0,
+     0
+    ]
+   ],
+   "R": [
+    [
+     "hw:CARD=USB,DEV=0",
+     1,
+     1
+    ]
+   ]
+  }
+ },
+ "run": null,
+ "next": {
+  "role": "spread",
+  "planned": {
+   "x": 7.5,
+   "y": -13.0,
+   "z": 0.0
+  },
+  "setting": null,
+  "verify_of": null,
+  "text": "8 cm right, 13 cm back of the seat",
+  "move": "7 cm left, 13 cm back"
+ },
+ "recentre_cm": null,
+ "measurements": [
+  {
+   "id": "ph01",
+   "file": "ph01",
+   "role": "phase",
+   "include": true,
+   "stale": false,
+   "status": "good",
+   "problems": [],
+   "warnings": [],
+   "started": 1798604258890,
+   "took_s": 0.2,
+   "planned": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 0.0
+   },
+   "pos": null,
+   "arrivals_ms": {
+    "L": 0.0,
+    "R": 0.0307
+   },
+   "mic_peak_dbfs": -6.0,
+   "repeats_db": {
+    "L": {
+     "spread_db": 0.0,
+     "40-80": -0.0,
+     "80-160": 0.0,
+     "160-1000": -0.0,
+     "1000-16000": -0.0
+    },
+    "R": {
+     "spread_db": 0.0,
+     "40-80": 0.0,
+     "80-160": -0.0,
+     "160-1000": 0.0,
+     "1000-16000": -0.0
+    }
+   },
+   "setting": "0",
+   "phase_score": {
+    "score_db": 14.44,
+    "stats": {
+     "L": {
+      "level_db": 26.38,
+      "ripple_db": 12.02
+     },
+     "R": {
+      "level_db": 26.43,
+      "ripple_db": 11.91
+     },
+     "L+R": {
+      "level_db": 26.41,
+      "ripple_db": 11.97
+     }
+    },
+    "note": ""
+   },
+   "verify": null,
+   "conditions": {
+    "sub_phase": null,
+    "active": false,
+    "bundle": null,
+    "volume_db": -10.0
+   },
+   "note": "",
+   "output_peak_dbfs": -12.2,
+   "over_ceiling": null,
+   "repeat_timing": {
+    "lr_shift_samples": -1.0965836604981405e-05,
+    "common_shift_samples": -6.8886082598140774e-06
+   },
+   "retry_lower_db": null
+  },
+  {
+   "id": "ph02",
+   "file": "ph02",
+   "role": "phase",
+   "include": true,
+   "stale": false,
+   "status": "good",
+   "problems": [],
+   "warnings": [],
+   "started": 1798604259095,
+   "took_s": 0.2,
+   "planned": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 0.0
+   },
+   "pos": null,
+   "arrivals_ms": {
+    "L": 0.0,
+    "R": -0.0238
+   },
+   "mic_peak_dbfs": -6.0,
+   "repeats_db": {
+    "L": {
+     "spread_db": 0.0,
+     "40-80": 0.0,
+     "80-160": -0.0,
+     "160-1000": -0.0,
+     "1000-16000": 0.0
+    },
+    "R": {
+     "spread_db": 0.0,
+     "40-80": 0.0,
+     "80-160": -0.0,
+     "160-1000": -0.0,
+     "1000-16000": -0.0
+    }
+   },
+   "setting": "90",
+   "phase_score": {
+    "score_db": 23.64,
+    "stats": {
+     "L": {
+      "level_db": 32.4,
+      "ripple_db": 8.81
+     },
+     "R": {
+      "level_db": 32.48,
+      "ripple_db": 8.79
+     },
+     "L+R": {
+      "level_db": 32.44,
+      "ripple_db": 8.8
+     }
+    },
+    "note": ""
+   },
+   "verify": null,
+   "conditions": {
+    "sub_phase": null,
+    "active": false,
+    "bundle": null,
+    "volume_db": -10.0
+   },
+   "note": "",
+   "output_peak_dbfs": -12.2,
+   "over_ceiling": null,
+   "repeat_timing": {
+    "lr_shift_samples": -2.279830283669071e-06,
+    "common_shift_samples": -2.150232418784981e-06
+   },
+   "retry_lower_db": null
+  },
+  {
+   "id": "ph03",
+   "file": "ph03",
+   "role": "phase",
+   "include": true,
+   "stale": false,
+   "status": "good",
+   "problems": [],
+   "warnings": [],
+   "started": 1798604259299,
+   "took_s": 0.1,
+   "planned": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 0.0
+   },
+   "pos": null,
+   "arrivals_ms": {
+    "L": 0.0,
+    "R": -0.0533
+   },
+   "mic_peak_dbfs": -6.0,
+   "repeats_db": {
+    "L": {
+     "spread_db": 0.0,
+     "40-80": 0.0,
+     "80-160": -0.0,
+     "160-1000": 0.0,
+     "1000-16000": -0.0
+    },
+    "R": {
+     "spread_db": 0.0,
+     "40-80": 0.0,
+     "80-160": -0.0,
+     "160-1000": -0.0,
+     "1000-16000": -0.0
+    }
+   },
+   "setting": "180",
+   "phase_score": {
+    "score_db": 28.77,
+    "stats": {
+     "L": {
+      "level_db": 36.75,
+      "ripple_db": 7.98
+     },
+     "R": {
+      "level_db": 36.76,
+      "ripple_db": 7.98
+     },
+     "L+R": {
+      "level_db": 36.75,
+      "ripple_db": 7.98
+     }
+    },
+    "note": ""
+   },
+   "verify": null,
+   "conditions": {
+    "sub_phase": null,
+    "active": false,
+    "bundle": null,
+    "volume_db": -10.0
+   },
+   "note": "",
+   "output_peak_dbfs": -12.2,
+   "over_ceiling": null,
+   "repeat_timing": {
+    "lr_shift_samples": 1.0526878483574365e-05,
+    "common_shift_samples": 3.5346123219426318e-06
+   },
+   "retry_lower_db": null
+  },
+  {
+   "id": "ph04",
+   "file": "ph04",
+   "role": "phase",
+   "include": true,
+   "stale": false,
+   "status": "good",
+   "problems": [],
+   "warnings": [],
+   "started": 1798604259499,
+   "took_s": 0.1,
+   "planned": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 0.0
+   },
+   "pos": null,
+   "arrivals_ms": {
+    "L": 0.0,
+    "R": -0.0352
+   },
+   "mic_peak_dbfs": -6.0,
+   "repeats_db": {
+    "L": {
+     "spread_db": 0.0,
+     "40-80": -0.0,
+     "80-160": 0.0,
+     "160-1000": -0.0,
+     "1000-16000": -0.0
+    },
+    "R": {
+     "spread_db": 0.0,
+     "40-80": 0.0,
+     "80-160": -0.0,
+     "160-1000": 0.0,
+     "1000-16000": -0.0
+    }
+   },
+   "setting": "270",
+   "phase_score": {
+    "score_db": 27.84,
+    "stats": {
+     "L": {
+      "level_db": 35.36,
+      "ripple_db": 7.5
+     },
+     "R": {
+      "level_db": 35.33,
+      "ripple_db": 7.5
+     },
+     "L+R": {
+      "level_db": 35.34,
+      "ripple_db": 7.5
+     }
+    },
+    "note": ""
+   },
+   "verify": null,
+   "conditions": {
+    "sub_phase": null,
+    "active": false,
+    "bundle": null,
+    "volume_db": -10.0
+   },
+   "note": "",
+   "output_peak_dbfs": -12.2,
+   "over_ceiling": null,
+   "repeat_timing": {
+    "lr_shift_samples": -5.578472141110069e-06,
+    "common_shift_samples": 5.496883666467056e-06
+   },
+   "retry_lower_db": null
+  },
+  {
+   "id": "p01",
+   "file": "p01",
+   "role": "seat",
+   "include": true,
+   "stale": false,
+   "status": "good",
+   "problems": [],
+   "warnings": [],
+   "started": 1798604259704,
+   "took_s": 0.1,
+   "planned": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 0.0
+   },
+   "pos": {
+    "x": {
+     "value": 0.4,
+     "sd": 0.18,
+     "source": "lr_timing"
+    },
+    "y": {
+     "value": 0.0,
+     "sd": null,
+     "source": "planned"
+    },
+    "z": {
+     "value": 0.0,
+     "sd": null,
+     "source": "planned"
+    }
+   },
+   "arrivals_ms": {
+    "L": 0.0,
+    "R": -0.0105
+   },
+   "mic_peak_dbfs": -6.0,
+   "repeats_db": {
+    "L": {
+     "spread_db": 0.0,
+     "40-80": 0.0,
+     "80-160": -0.0,
+     "160-1000": -0.0,
+     "1000-16000": 0.0
+    },
+    "R": {
+     "spread_db": 0.0,
+     "40-80": -0.0,
+     "80-160": 0.0,
+     "160-1000": -0.0,
+     "1000-16000": 0.0
+    }
+   },
+   "setting": null,
+   "phase_score": null,
+   "verify": null,
+   "conditions": {
+    "sub_phase": "180",
+    "active": false,
+    "bundle": null,
+    "volume_db": -10.0
+   },
+   "note": "",
+   "output_peak_dbfs": -12.2,
+   "over_ceiling": null,
+   "repeat_timing": {
+    "lr_shift_samples": 8.017227834500318e-06,
+    "common_shift_samples": 1.0694129137789332e-06
+   },
+   "retry_lower_db": null
+  },
+  {
+   "id": "p02",
+   "file": "p02",
+   "role": "spread",
+   "include": true,
+   "stale": false,
+   "status": "good",
+   "problems": [],
+   "warnings": [],
+   "started": 1798604259908,
+   "took_s": 0.2,
+   "planned": {
+    "x": -15.0,
+    "y": 0.0,
+    "z": 0.0
+   },
+   "pos": {
+    "x": {
+     "value": -14.3,
+     "sd": 0.26,
+     "source": "lr_timing"
+    },
+    "y": {
+     "value": 0.0,
+     "sd": null,
+     "source": "planned"
+    },
+    "z": {
+     "value": 0.0,
+     "sd": null,
+     "source": "planned"
+    }
+   },
+   "arrivals_ms": {
+    "L": 0.0,
+    "R": 0.4153
+   },
+   "mic_peak_dbfs": -6.0,
+   "repeats_db": {
+    "L": {
+     "spread_db": 0.0,
+     "40-80": 0.0,
+     "80-160": 0.0,
+     "160-1000": 0.0,
+     "1000-16000": 0.0
+    },
+    "R": {
+     "spread_db": 0.0,
+     "40-80": 0.0,
+     "80-160": -0.0,
+     "160-1000": 0.0,
+     "1000-16000": 0.0
+    }
+   },
+   "setting": null,
+   "phase_score": null,
+   "verify": null,
+   "conditions": {
+    "sub_phase": "180",
+    "active": false,
+    "bundle": null,
+    "volume_db": -10.0
+   },
+   "note": "",
+   "output_peak_dbfs": -12.2,
+   "over_ceiling": null,
+   "repeat_timing": {
+    "lr_shift_samples": 4.6425470259237045e-06,
+    "common_shift_samples": 2.0299373488796846e-06
+   },
+   "retry_lower_db": null
+  },
+  {
+   "id": "p03",
+   "file": "p03",
+   "role": "spread",
+   "include": false,
+   "stale": false,
+   "status": "good",
+   "problems": [],
+   "warnings": [],
+   "started": 1798604260112,
+   "took_s": 0.2,
+   "planned": {
+    "x": -7.5,
+    "y": 13.0,
+    "z": 0.0
+   },
+   "pos": {
+    "x": {
+     "value": -7.5,
+     "sd": 0.2,
+     "source": "lr_timing"
+    },
+    "y": {
+     "value": 13.0,
+     "sd": null,
+     "source": "planned"
+    },
+    "z": {
+     "value": 0.0,
+     "sd": null,
+     "source": "planned"
+    }
+   },
+   "arrivals_ms": {
+    "L": 0.0,
+    "R": 0.2319
+   },
+   "mic_peak_dbfs": -6.0,
+   "repeats_db": {
+    "L": {
+     "spread_db": 0.0,
+     "40-80": 0.0,
+     "80-160": 0.0,
+     "160-1000": 0.0,
+     "1000-16000": -0.0
+    },
+    "R": {
+     "spread_db": 0.0,
+     "40-80": 0.0,
+     "80-160": -0.0,
+     "160-1000": -0.0,
+     "1000-16000": 0.0
+    }
+   },
+   "setting": null,
+   "phase_score": null,
+   "verify": null,
+   "conditions": {
+    "sub_phase": "180",
+    "active": false,
+    "bundle": null,
+    "volume_db": -10.0
+   },
+   "note": "chair in the way",
+   "output_peak_dbfs": -12.2,
+   "over_ceiling": null,
+   "repeat_timing": {
+    "lr_shift_samples": -1.0838062898699263e-05,
+    "common_shift_samples": -3.702413984285613e-07
+   },
+   "retry_lower_db": null
+  },
+  {
+   "id": "p04",
+   "file": "p04",
+   "role": "spread",
+   "include": true,
+   "stale": false,
+   "status": "good",
+   "problems": [],
+   "warnings": [],
+   "started": 1798604260317,
+   "took_s": 0.1,
+   "planned": {
+    "x": 7.5,
+    "y": 13.0,
+    "z": 0.0
+   },
+   "pos": {
+    "x": {
+     "value": 8.2,
+     "sd": 0.2,
+     "source": "lr_timing"
+    },
+    "y": {
+     "value": 13.0,
+     "sd": null,
+     "source": "planned"
+    },
+    "z": {
+     "value": 0.0,
+     "sd": null,
+     "source": "planned"
+    }
+   },
+   "arrivals_ms": {
+    "L": 0.0,
+    "R": -0.2539
+   },
+   "mic_peak_dbfs": -6.0,
+   "repeats_db": {
+    "L": {
+     "spread_db": 0.0,
+     "40-80": 0.0,
+     "80-160": 0.0,
+     "160-1000": 0.0,
+     "1000-16000": 0.0
+    },
+    "R": {
+     "spread_db": 0.0,
+     "40-80": -0.0,
+     "80-160": 0.0,
+     "160-1000": 0.0,
+     "1000-16000": -0.0
+    }
+   },
+   "setting": null,
+   "phase_score": null,
+   "verify": null,
+   "conditions": {
+    "sub_phase": "180",
+    "active": false,
+    "bundle": null,
+    "volume_db": -10.0
+   },
+   "note": "a little high",
+   "output_peak_dbfs": -12.2,
+   "over_ceiling": null,
+   "repeat_timing": {
+    "lr_shift_samples": 3.2676371013451444e-06,
+    "common_shift_samples": -8.866714455990632e-07
+   },
+   "retry_lower_db": null
+  },
+  {
+   "id": "p05",
+   "file": "p05",
+   "role": "spread",
+   "include": false,
+   "stale": false,
+   "status": "bad",
+   "problems": [
+    "mic or room moved during the run"
+   ],
+   "warnings": [],
+   "started": 1798604260522,
+   "took_s": 0.2,
+   "planned": {
+    "x": 15.0,
+    "y": 0.0,
+    "z": 0.0
+   },
+   "pos": {
+    "x": {
+     "value": 14.9,
+     "sd": 0.26,
+     "source": "lr_timing"
+    },
+    "y": {
+     "value": 0.0,
+     "sd": null,
+     "source": "planned"
+    },
+    "z": {
+     "value": 0.0,
+     "sd": null,
+     "source": "planned"
+    }
+   },
+   "arrivals_ms": {
+    "L": 0.0,
+    "R": -0.4323
+   },
+   "mic_peak_dbfs": -6.0,
+   "repeats_db": {
+    "L": {
+     "spread_db": 0.0,
+     "40-80": 0.0,
+     "80-160": -0.0,
+     "160-1000": 0.0,
+     "1000-16000": 0.0
+    },
+    "R": {
+     "spread_db": 0.0,
+     "40-80": 0.0,
+     "80-160": 0.0,
+     "160-1000": 0.0,
+     "1000-16000": 0.0
+    }
+   },
+   "setting": null,
+   "phase_score": null,
+   "verify": null,
+   "conditions": {
+    "sub_phase": "180",
+    "active": false,
+    "bundle": null,
+    "volume_db": -10.0
+   },
+   "note": "",
+   "output_peak_dbfs": -12.2,
+   "over_ceiling": null,
+   "repeat_timing": {
+    "lr_shift_samples": 7.968672104397001e-06,
+    "common_shift_samples": -4.621620147915451e-06
+   },
+   "retry_lower_db": null
+  }
+ ],
+ "phase_rank": {
+  "best": "180",
+  "verdicts": {
+   "0": "poor (14.3 dB under the best): likely cancelling; L dip 28 dB at 81 Hz, R dip 28 dB at 81 Hz, L+R dip 28 dB at 81 Hz",
+   "90": "poor (5.1 dB under the best): likely cancelling; L dip 20 dB at 78 Hz, R dip 20 dB at 78 Hz, L+R dip 20 dB at 78 Hz",
+   "180": "best: fullest and smoothest; L dip 17 dB at 78 Hz, R dip 17 dB at 78 Hz, L+R dip 17 dB at 78 Hz",
+   "270": "about as good (0.9 dB under the best); L dip 18 dB at 78 Hz, R dip 18 dB at 79 Hz, L+R dip 18 dB at 78 Hz"
+  },
+  "how": "score = level - 1 x ripple over 40-200 Hz, mean of L, R and L+R (L+R less 6 dB). level: the mean power of the 1/6-octave response; ripple: its standard deviation (dB) about a straight-line trend in log frequency. Higher is fuller and smoother."
+ },
+ "designs": [],
+ "loaded": null,
+ "restore": null,
+ "verify": null,
+ "jobs": [
+  {
+   "id": "scan-1798604258585-0",
+   "kind": "scan",
+   "status": "done",
+   "started": 1798604258585,
+   "error": null
+  }
+ ],
+ "log": [
+  {
+   "t": 1798604258607,
+   "text": "opened living-room"
+  },
+  {
+   "t": 1798604258608,
+   "text": "mic calibration example-mic.txt: 7 points, 10 Hz to 20000 Hz"
+  },
+  {
+   "t": 1798604258688,
+   "text": "burst on L (mic): mic SNR 52 dB, peak -6 dBFS, quieter"
+  },
+  {
+   "t": 1798604258759,
+   "text": "burst on L (level): mic SNR 52 dB, peak -6 dBFS, quieter"
+  },
+  {
+   "t": 1798604258835,
+   "text": "burst on R (level): mic SNR 52 dB, peak -6 dBFS, quieter"
+  },
+  {
+   "t": 1798604258891,
+   "text": "measuring ph01 (phase, sub phase 0)"
+  },
+  {
+   "t": 1798604259050,
+   "text": "ph01: good"
+  },
+  {
+   "t": 1798604259095,
+   "text": "measuring ph02 (phase, sub phase 90)"
+  },
+  {
+   "t": 1798604259247,
+   "text": "ph02: good"
+  },
+  {
+   "t": 1798604259300,
+   "text": "measuring ph03 (phase, sub phase 180)"
+  },
+  {
+   "t": 1798604259444,
+   "text": "ph03: good"
+  },
+  {
+   "t": 1798604259500,
+   "text": "measuring ph04 (phase, sub phase 270)"
+  },
+  {
+   "t": 1798604259636,
+   "text": "ph04: good"
+  },
+  {
+   "t": 1798604259705,
+   "text": "measuring p01 (seat)"
+  },
+  {
+   "t": 1798604259853,
+   "text": "p01: good"
+  },
+  {
+   "t": 1798604259910,
+   "text": "measuring p02 (spread)"
+  },
+  {
+   "t": 1798604260062,
+   "text": "p02: good"
+  },
+  {
+   "t": 1798604260114,
+   "text": "measuring p03 (spread)"
+  },
+  {
+   "t": 1798604260268,
+   "text": "p03: good"
+  },
+  {
+   "t": 1798604260319,
+   "text": "measuring p04 (spread)"
+  },
+  {
+   "t": 1798604260459,
+   "text": "p04: good"
+  },
+  {
+   "t": 1798604260524,
+   "text": "measuring p05 (spread)"
+  },
+  {
+   "t": 1798604260676,
+   "text": "p05: BAD: mic or room moved during the run"
+  }
+ ]
+}

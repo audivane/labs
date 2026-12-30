@@ -1,0 +1,51 @@
+#!/usr/bin/env python3
+"""Stage the relocatable Linux Python used by both labs."""
+from pathlib import Path
+import os
+import shutil
+import subprocess
+import sys
+
+HERE = Path(__file__).resolve().parent
+VERSION = "3.13.18"
+
+
+def stage(dest):
+    python = Path(subprocess.check_output(
+        ["uv", "python", "find", "--managed-python", VERSION], text=True).strip()).resolve()
+    source = python.parents[1]
+    if not python.name == "python3.13" or not (source / "BUILD").is_file():
+        raise RuntimeError("Expected the uv managed CPython standalone distribution")
+    (dest / "bin").mkdir(parents=True)
+    shutil.copyfile(python, dest / "bin/python3")
+    (dest / "bin/python3").chmod(0o755)
+    stdlib = dest / "lib/python3.13"
+    shutil.copytree(source / "lib/python3.13", stdlib,
+                    ignore=shutil.ignore_patterns("site-packages", "__pycache__", "test", "tests",
+                                                  "ensurepip", "idlelib", "tkinter", "_tkinter.*", "config-*"))
+    # uv fills the interpreter's build settings with its managed prefix.
+    # Replace that private path before generating any cached bytecode.
+    for config in stdlib.glob("_sysconfigdata_*.py"):
+        config.write_text(config.read_text().replace(str(source), "/usr/lib/audivane-labs/runtime"))
+    site = stdlib / "site-packages"
+    subprocess.run(["uv", "pip", "install", "--python", str(python), "--target", str(site),
+                    "--link-mode", "copy", "--only-binary", ":all:", "--no-deps",
+                    "-r", str(HERE / "runtime-requirements.txt")], check=True)
+    # The launchers never use console entry points, which carry build paths.
+    shutil.rmtree(site / "bin", ignore_errors=True)
+    for folder in list(site.rglob("tests")) + list(site.rglob("__pycache__")):
+        if folder.is_dir():
+            shutil.rmtree(folder)
+    for file in dest.rglob("*"):
+        if file.is_symlink():
+            raise RuntimeError(f"Unexpected runtime symlink: {file}")
+        file.chmod(0o755 if file.is_dir() or file == dest / "bin/python3" else 0o644)
+    subprocess.run([str(dest / "bin/python3"), "-I", "-B", "-c",
+                    "import pathlib,sys,matplotlib,scipy.signal,numpy,sofar;"
+                    "assert pathlib.Path(sys.prefix).resolve()==pathlib.Path(sys.argv[1]).resolve();"
+                    "assert all(pathlib.Path(p).is_relative_to(sys.prefix) for p in sys.path)",str(dest)],
+                   check=True, env={**os.environ, "OPENBLAS_NUM_THREADS": "1"})
+
+
+if __name__ == "__main__":
+    stage(Path(sys.argv[1]).resolve())

@@ -1,0 +1,11 @@
+[package]
+name = "speaker-amp"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+audivane-dsp-core = { path = "../../../../dsp/crates/dsp-core", features = ["offline-coupled-load"] }
+audivane-protocol = { path = "../../../../dsp/crates/protocol" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

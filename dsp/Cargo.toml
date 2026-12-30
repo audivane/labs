@@ -1,0 +1,17 @@
+[workspace]
+resolver = "3"
+members = ["crates/dsp-core", "crates/protocol", "crates/live-codec"]
+
+[workspace.package]
+version = "0.15.0"
+edition = "2024"
+license = "AGPL-3.0-only"
+authors = ["Audivane"]
+publish = false
+
+[workspace.dependencies]
+audivane-protocol = { path = "crates/protocol" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+rustfft = "6"
+realfft = "3"

@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en" data-skin="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; base-uri 'none'; form-action 'none'">
+<title>Speaker Lab · Offline designer</title>
+<style>
+{{styles}}
+main, .top { max-width: 1380px; margin-inline: auto }
+main { padding-inline: 20px }
+.top { flex-wrap: wrap }
+.toolbar { justify-content: flex-start }
+#preset { width: auto }
+#export { margin-left: auto }
+.scope { grid-template-rows: auto auto minmax(245px,1.6fr) auto minmax(165px,1fr) }
+.scope .row { flex-wrap: wrap }
+#parameters .control { grid-template-columns: minmax(80px,1.2fr) minmax(42px,1fr) 64px 24px }
+#parameters input:invalid { border-color: var(--bad) }
+#problem { color: var(--bad) }
+.footnote { margin-top: 12px; color: var(--muted) }
+@media(max-width:800px) {
+  main { padding-inline: 10px }
+  .scope { grid-template-rows: auto auto 144px auto 112px }
+  #parameters .control { gap: 5px }
+  .chart-header { margin-top: 2px }
+  #export { margin: 0 }
+}
+</style>
+</head>
+<body>
+{{header}}
+<div class="badges"><span>Offline designer</span><span>Direct · 1 m</span></div>
+</header>
+<main>
+  <div class="toolbar">
+    <select id="preset" aria-label="Design">
+      <option value="deep">Deep bass · 16 Hz</option>
+      <option value="monitor">Compact monitor</option>
+      <option value="custom" disabled>Custom</option>
+    </select>
+    <button id="reset">Reset</button>
+    <div id="band" class="switch" aria-label="Frequency range">
+      <button data-band="full" aria-pressed="false">Full range</button>
+      <button data-band="bass" aria-pressed="true">Bass</button>
+    </div>
+    <button id="export" disabled>Save response CSV ↓</button>
+  </div>
+  <p role="alert" id="problem" hidden></p>
+  <div class="workspace">
+    <section class="panel controls">
+      <h2>Enclosure</h2>
+      <div id="box" class="switch">
+        <button aria-pressed="false">Sealed</button>
+        <button aria-pressed="true">Vented</button>
+      </div>
+      <div id="parameters"></div>
+    </section>
+    <section class="scope">
+      <div class="row"><h2>Frequency response</h2><output id="f3" title="Lower crossing 3 dB below the bass peak"></output></div>
+      <div class="row chart-header">Relative level · dB<output id="level"></output></div>
+      <canvas id="response" aria-label="Direct frequency response"></canvas>
+      <div class="row chart-header" id="secondary"><span>Impedance · Ω</span><output id="measurement"></output></div>
+      <canvas id="detail" aria-label="Terminal impedance"></canvas>
+    </section>
+  </div>
+  <p class="footnote">Single woofer · Ideal amplifier · Log frequency in Hz. Room, crossover and large-signal effects are excluded.</p>
+</main>
+<script>
+{{scripts}}
+</script>
+</body>
+</html>

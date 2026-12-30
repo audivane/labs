@@ -1,0 +1,128 @@
+#!/usr/bin/env bash
+# Stage just the runtime files. Run after building the Roomcal frontend.
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+output=$(realpath -m "${1:?Specify an output directory}")
+shift
+if (( $# == 0 )); then set -- archlinux; fi
+for format in "$@"; do
+    case $format in
+        archlinux) ;;
+        deb|rpm) [[ ${LABS_SYSTEM_PYTHON:-0} != 1 ]] || { echo "System Python requires Arch" >&2; exit 1; } ;;
+        *) echo "Unsupported package format: $format" >&2; exit 1 ;;
+    esac
+done
+cd "$here/../../.."
+ui=${LABS_UI:-${CARGO_TARGET_DIR:-$here/target}/release/audivane-labs-ui}
+test -x "$ui"
+mkdir -p "$output"
+out=$(realpath "$output")
+stage=$(mktemp -d "$out/.labs.XXXXXXXX")
+trap 'rm -rf -- "$stage"' EXIT
+base=$stage/usr/lib/audivane-labs
+lab=research/projects/speaker-lab
+tools=${XDG_CACHE_HOME:-$HOME/.cache}/audivane-release-tools
+nfpm=${NFPM:-$(command -v nfpm || echo "$tools/nfpm-2.48.0/nfpm")}
+amp=${SPEAKER_AMP:-$lab/amp/target/release/speaker-amp}
+test -s cal/roomcal/web/dist/index.html
+test -x "$amp"
+mkdir -p "$base/cal" "$base/$lab" "$stage/usr/bin" "$stage/usr/share/"{applications,icons/hicolor/scalable/apps,doc/audivane-labs}
+(cd cal; find roomcal -type f -name '*.py' -exec cp --parents {} "$base/cal" \;)
+mkdir -p "$base/cal/roomcal/web"
+cp -r cal/roomcal/web/dist "$base/cal/roomcal/web/"
+docs=$stage/usr/share/doc/audivane-labs
+if [[ -f $here/PUBLIC.md ]]; then
+    cp "$here/PUBLIC.md" "$docs/README.md"
+elif [[ -f $here/README.md ]]; then
+    cp "$here/README.md" cal/docs/ears.md "$lab/NATIVE.md" "$docs/"
+else
+    cp README.md LICENSE "$docs/"
+    cp --parents docs/{roomcal,speaker-lab}.webp examples/synthetic-{brir.wav,physical.json,speaker.json,target.csv} "$docs/"
+fi
+for module in "$lab"/*.py; do
+    case $(basename "$module") in test_*|*_check.py) continue;; esac
+    cp "$module" "$base/$lab/"
+done
+cp -r "$lab/web" "$base/$lab/"
+python3 -B "$lab/portable/build.py" "$base/$lab/Speaker-Lab.html"
+cp "$here/sidecar.py" "$base/"
+install -m755 "$ui" "$base/audivane-labs-ui"
+if [[ -n ${SPEAKER_EXAMPLE:-} ]]; then cp "$SPEAKER_EXAMPLE" "$base/example.json"; fi
+cp "$amp" "$base/speaker-amp"
+strip --strip-unneeded "$base/speaker-amp"
+cp --parents dsp/app/public/favicon.svg dsp/app/src/lib/selectMenu/{index.js,menu.css} dsp/app/src/styles/{tokens,surfaces,fonts}.css dsp/app/src/assets/fonts/{geist-latin-wght,ibm-plex-mono-latin-400-normal,ibm-plex-mono-latin-500-normal}.woff2 "$base/"
+python_deps=""
+if [[ ${LABS_SYSTEM_PYTHON:-0} == 1 ]]; then
+    python_deps=$'  - python>=3.11\n  - python-numpy\n  - python-scipy\n  - python-matplotlib'
+    for exe in roomcal speaker-lab; do
+        install -m755 "$here/launcher" "$stage/usr/bin/$exe"
+    done
+else
+    "$here/bundle-python" "$base/runtime"
+    "$base/runtime/bin/python3" -I -B "$here/precompile.py"
+    install -m644 "$here/launcher" "$base/launcher.py"
+    for exe in roomcal speaker-lab; do
+        install -m755 "$here/runtime-launcher" "$stage/usr/bin/$exe"
+    done
+fi
+cp "$here"/*.desktop "$stage/usr/share/applications/"
+cp "$here"/*.svg "$stage/usr/share/icons/hicolor/scalable/apps/"
+find "$stage/usr" -type f -exec chmod go-w,a+r {} +
+cat >"$stage/package.yaml" <<EOF
+name: audivane-labs
+arch: amd64
+platform: linux
+version: "0.2.0"
+release: "7"
+section: sound
+priority: optional
+maintainer: Audivane
+description: Audivane Roomcal and Speaker Lab desktop applications (preview)
+license: AGPL-3.0-only
+depends:
+  - audivane-dsp>=0.15.0
+$python_deps
+  - alsa-utils
+  - gtk3
+  - webkit2gtk-4.1>=2.40
+  - glibc>=2.39
+archlinux:
+  packager: Audivane
+rpm:
+  buildhost: audivane
+overrides:
+  deb:
+    depends:
+      - audivane-dsp (>= 0.15.0)
+      - alsa-utils
+      - libgtk-3-0t64 | libgtk-3-0
+      - libwebkit2gtk-4.1-0 (>= 2.40)
+      - libc6 (>= 2.39)
+  rpm:
+    depends:
+      - audivane-dsp >= 0.15.0
+      - alsa-utils
+      - gtk3
+      - webkit2gtk4.1 >= 2.40
+      - glibc >= 2.39
+contents:
+  - src: ../lib/audivane-labs/audivane-labs-ui
+    dst: /usr/bin/audivane-roomcal
+    type: symlink
+  - src: ../lib/audivane-labs/audivane-labs-ui
+    dst: /usr/bin/audivane-speaker-lab
+    type: symlink
+$(cd "$stage"; python3 - <<'PYFILES'
+from pathlib import Path
+import json
+for f in sorted(Path("usr").rglob("*")):
+    if f.is_file():
+        print(f"  - src: {json.dumps(str(f.absolute()))}")
+        print(f'    dst: {json.dumps("/" + str(f))}')
+        print(f"    file_info:\n      mode: 0{f.stat().st_mode & 0o777:o}")
+PYFILES
+)
+EOF
+for format in "$@"; do
+    "$nfpm" package --config "$stage/package.yaml" --packager "$format" --target "$out/"
+done

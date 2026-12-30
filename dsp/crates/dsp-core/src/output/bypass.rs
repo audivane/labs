@@ -1,0 +1,128 @@
+//! Bit-exact sample conversions for the passthrough path.
+//!
+//! PipeWire hands us f32. Every 16/24-bit integer sample is exactly
+//! representable in f32 as `n / 2^(bits-1)`, so the conversion back to a
+//! left-justified i32 must reproduce the original integer exactly.
+
+/// f32 in [-1, 1) → left-justified i32 (`x * 2^31`), saturating at the ends.
+/// Exact for every input that came from a <= 24-bit integer.
+///
+/// Non-grid inputs are rounded to the nearest i32.  NaN maps to 0 and
+/// infinities saturate to `i32::MIN`/`i32::MAX`, matching Rust's saturating
+/// float-to-int casts.
+pub fn f32_to_i32(input: &[f32], out: &mut [i32]) {
+    for (o, &x) in out.iter_mut().zip(input) {
+        // `x as f64` is exact.  Multiplying by 2^31 is exact (power of two).
+        // `.round()` gives round-half-away-from-zero; the saturating `as i32`
+        // cast then maps +1.0 to i32::MAX, -1.0 to i32::MIN, over-range to the
+        // ends and NaN to 0.
+        *o = ((x as f64) * 2_147_483_648.0).round() as i32;
+    }
+}
+
+/// i32 (left-justified) → f32, exact for samples with <= 24 significant bits.
+pub fn i32_to_f32(input: &[i32], out: &mut [f32]) {
+    for (o, &x) in out.iter_mut().zip(input) {
+        // Division by a power of two is exact; an f32 has a 24-bit
+        // significand, so every <= 24-bit integer sample survives intact.
+        *o = (x as f64 / 2_147_483_648.0) as f32;
+    }
+}
+
+const FNV_OFFSET_BASIS: u64 = 0xcbf2_9ce4_8422_2325;
+const FNV_PRIME: u64 = 0x0000_0100_0000_01b3;
+
+/// Continue a 64-bit FNV-1a hash over `bytes`.
+fn fnv1a(mut hash: u64, bytes: &[u8]) -> u64 {
+    for &byte in bytes {
+        hash ^= u64::from(byte);
+        hash = hash.wrapping_mul(FNV_PRIME);
+    }
+    hash
+}
+
+/// 64-bit FNV-1a over the little-endian bytes of `samples`, for bypass checks.
+pub fn hash_i32(samples: &[i32]) -> u64 {
+    samples
+        .iter()
+        .fold(FNV_OFFSET_BASIS, |h, s| fnv1a(h, &s.to_le_bytes()))
+}
+
+/// [`hash_i32`] for 64-bit words: FNV-1a 64 over the little-endian bytes
+/// of `words`. Filter fingerprints hash `f64` sequences by their bits
+/// (`v.to_bits()`).
+pub fn hash_u64(words: impl IntoIterator<Item = u64>) -> u64 {
+    words
+        .into_iter()
+        .fold(FNV_OFFSET_BASIS, |h, w| fnv1a(h, &w.to_le_bytes()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Small deterministic LCG so the test needs no `rand` dependency.
+    struct Lcg(u64);
+    impl Lcg {
+        fn next_u32(&mut self) -> u32 {
+            self.0 = self
+                .0
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            (self.0 >> 32) as u32
+        }
+    }
+
+    #[test]
+    fn exhaustive_16_bit_round_trip() {
+        // Every 16-bit value, left-justified exactly as the I/O layer stores it.
+        let mut ints = Vec::with_capacity(65_536);
+        for n in -32_768i32..=32_767 {
+            ints.push(n << 16);
+        }
+        let mut floats = vec![0f32; ints.len()];
+        i32_to_f32(&ints, &mut floats);
+        // The float values must match n/2^15 exactly.
+        for (f, expected) in floats.iter().zip(&ints) {
+            assert_eq!(*f, *expected as f32 / 2_147_483_648.0);
+        }
+        let mut back = vec![0i32; ints.len()];
+        f32_to_i32(&floats, &mut back);
+        assert_eq!(back, ints);
+        // And the float round-trip is bit-exact.
+        let mut again = vec![0f32; ints.len()];
+        i32_to_f32(&back, &mut again);
+        for (a, b) in floats.iter().zip(&again) {
+            assert_eq!(a.to_bits(), b.to_bits());
+        }
+    }
+
+    #[test]
+    fn random_24_bit_round_trip() {
+        let mut rng = Lcg(0x1234_5678_9abc_def0);
+        let mut ints = Vec::with_capacity(100_000);
+        let mut floats = Vec::with_capacity(100_000);
+        for _ in 0..100_000 {
+            // Uniform over [-2^23, 2^23).
+            let n = (rng.next_u32() % (1 << 24)) as i32 - (1 << 23);
+            let left = n << 8;
+            let f = n as f32 / 8_388_608.0;
+            let mut single = [0i32; 1];
+            f32_to_i32(&[f], &mut single);
+            assert_eq!(single[0], left, "n={n}");
+            ints.push(left);
+            floats.push(f);
+        }
+        // Whole-buffer API, both directions.
+        let mut out_i = vec![0i32; ints.len()];
+        f32_to_i32(&floats, &mut out_i);
+        assert_eq!(out_i, ints);
+        let mut out_f = vec![0f32; ints.len()];
+        i32_to_f32(&ints, &mut out_f);
+        assert_eq!(out_f, floats);
+        // Round-trip i32 -> f32 -> i32 is bit-exact.
+        let mut back = vec![0i32; ints.len()];
+        f32_to_i32(&out_f, &mut back);
+        assert_eq!(back, ints);
+    }
+}

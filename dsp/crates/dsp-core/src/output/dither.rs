@@ -1,0 +1,621 @@
+//! Final quantizer: planar f64 → interleaved left-justified i32, with
+//! dither applied exactly once.
+//!
+//! Output is always a left-justified i32 (a 24-bit value occupies the top 24
+//! bits). The I/O layer packs it into S16/S24_3 etc.
+//!
+//! Dither is TPDF of ±1 LSB from two independent uniform draws in [0, 1):
+//! `d = u1 + u2 - 1`. Its variance is `2 * (1/12) = 1/6 LSB²`; after rounding
+//! to the grid, the quantization error of a zero signal has variance 1/4 LSB²
+//! and no DC.
+//!
+//! # Noise shaping (`DitherKind::Shaped`)
+//!
+//! A standard error-feedback quantizer in which the *total* error (rounding
+//! plus dither) is filtered:
+//!
+//! ```text
+//! v = x - Σ h[k] e[n-1-k],   y = Q(v + d),   e = y - v
+//! ```
+//!
+//! so `y = x + NTF(z) e` with `NTF(z) = 1 - Σ h[k] z^-(k+1)`, and `e` is the
+//! white TPDF-dithered quantization error (1/4 LSB²). The filters are 9-tap,
+//! minimum phase and chosen per output rate (the table with the largest
+//! design rate not above the actual rate):
+//!
+//! | design rate | filter | in-band F-weighted noise vs TPDF | total noise |
+//! |---|---|---|---|
+//! | 44.1 kHz | Wannamaker's published 9-tap F-weighted filter \[1\] | -11.4 dB | +18.4 dB |
+//! | 48 kHz | the same perceptual target re-derived at 48 kHz | -13.7 dB | +18.1 dB |
+//! | 88.2 / 96 kHz | target to 20 kHz, flat above (ultrasonic, gentle) | -25 dB | +10.8 / +10.0 dB |
+//! | 176.4 / 192 kHz | same | -32 / -34 dB | +6.0 / +5.9 dB |
+//! | below 44.1 kHz | none: plain TPDF | 0 dB | 0 dB |
+//!
+//! \[1\] R. A. Wannamaker, "Psychoacoustically Optimal Noise Shaping",
+//! J. Audio Eng. Soc. 40(7/8), 1992. The other tables come from
+//! `tools/design_noise_shapers.py`: the weighting implied by \[1\] (an order-9
+//! linear predictor reproduces it exactly) is re-fitted at each rate by
+//! Levinson-Durbin. "F-weighted" figures use the inverse of the threshold of
+//! hearing (Terhardt's approximation) over 20 Hz..20 kHz; plain A-weighting
+//! under-penalises 12–20 kHz, where the audio-band shapers put their noise.
+//!
+//! The loop is bounded by construction: without clipping `|e| < 1.5 LSB`, so
+//! the feedback never exceeds `1.5 Σ|h|` LSB (32 LSB at 44.1 kHz). When the
+//! output saturates, the stored error is limited to that same range, so
+//! clipping can neither poison nor destabilise the shaper. `None` and `Tpdf`
+//! are unchanged; `Tpdf` stays the default.
+//!
+//! The fixed-coefficient modes (including `HeadroomTpdf`) use per-channel KISS
+//! generators and reserve headroom before adding dither. `HighpassTpdf`
+//! colours the dither alone; it has no error loop.
+
+use audivane_protocol::{DitherKind, OutputConfig};
+
+mod pcm;
+
+/// Highest channel index tracked individually by [`ClipStats`]. The meter
+/// bank reports up to this many channels; further channels are folded into
+/// the last slot.
+pub const MAX_CLIP_CHANNELS: usize = 8;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct ClipStats {
+    pub limiter: audivane_protocol::LimiterStatus,
+    /// Samples clamped at input/output, or overflowing a fixed mode's output.
+    pub clipped: u64,
+    /// Largest |x| seen before quantization (linear).
+    pub peak: f64,
+    /// Samples clipped per channel (clamped to [`MAX_CLIP_CHANNELS`]).
+    pub clipped_ch: [u64; MAX_CLIP_CHANNELS],
+    /// Largest |x| per channel before quantization (linear, after the
+    /// master volume; above 1.0 is over full scale).
+    pub peak_ch: [f64; MAX_CLIP_CHANNELS],
+    /// Largest |x| per channel at the chain output before the master volume
+    /// (linear). Set by the chain, not the quantizer.
+    pub chain_peak_ch: [f64; MAX_CLIP_CHANNELS],
+    /// True when the peaks above were measured (a float signal went through
+    /// the quantizer); false on paths that copy bytes.
+    pub measured: bool,
+    /// A/B overs that started in this block, counted to A and B (see
+    /// [`crate::chain::AbChain::overs`]). Zero outside A/B.
+    pub ab_overs: [f64; 2],
+    /// An A/B pair's shared headroom after this block (dB); `None` outside
+    /// A/B.
+    pub ab_headroom_db: Option<f64>,
+}
+
+impl ClipStats {
+    pub fn merge(&mut self, other: ClipStats) {
+        self.clipped += other.clipped;
+        self.peak = self.peak.max(other.peak);
+        for (dst, src) in self.clipped_ch.iter_mut().zip(other.clipped_ch) {
+            *dst += src;
+        }
+        for (dst, src) in self.peak_ch.iter_mut().zip(other.peak_ch) {
+            *dst = dst.max(src);
+        }
+        for (dst, src) in self.chain_peak_ch.iter_mut().zip(other.chain_peak_ch) {
+            *dst = dst.max(src);
+        }
+        self.measured |= other.measured;
+        self.ab_overs[0] += other.ab_overs[0];
+        self.ab_overs[1] += other.ab_overs[1];
+        self.ab_headroom_db = other.ab_headroom_db.or(self.ab_headroom_db);
+        let events = self.limiter.events.saturating_add(other.limiter.events);
+        let reduction = self
+            .limiter
+            .gain_reduction_db
+            .max(other.limiter.gain_reduction_db);
+        self.limiter = other.limiter;
+        self.limiter.events = events;
+        self.limiter.gain_reduction_db = reduction;
+    }
+}
+
+/// Error-feedback filter length.
+const SHAPER_ORDER: usize = 9;
+
+/// Largest magnitude of the total error `y - v` of an unsaturated sample:
+/// TPDF (< 1 LSB) plus rounding (<= 0.5 LSB).
+const MAX_ERROR_LSB: f64 = 1.5;
+
+/// `(design rate, h)` with `NTF(z) = 1 - Σ h[k] z^-(k+1)`; see the module
+/// docs and `tools/design_noise_shapers.py`.
+const SHAPERS: [(u32, [f64; SHAPER_ORDER]); 6] = [
+    (
+        44_100,
+        [
+            2.412, -3.370, 3.937, -4.174, 3.353, -2.205, 1.281, -0.569, 0.0847,
+        ],
+    ),
+    (
+        48_000,
+        [
+            2.6135535518237476,
+            -3.811034447120704,
+            4.303473566379538,
+            -3.9818284860457176,
+            2.5850991741350366,
+            -1.2041253883266165,
+            0.3516669899146238,
+            0.055502619675983356,
+            -0.12074189450049017,
+        ],
+    ),
+    (
+        88_200,
+        [
+            2.45764063391307,
+            -1.8522290138595054,
+            -0.3047386831628539,
+            0.9147174315899357,
+            0.23412659469161046,
+            -0.6004420928619404,
+            -0.2308534410862378,
+            0.49862751465030375,
+            -0.15750654926729507,
+        ],
+    ),
+    (
+        96_000,
+        [
+            2.3306617295523235,
+            -1.4772300953048652,
+            -0.5392792175592062,
+            0.6720193300541895,
+            0.4343871679849845,
+            -0.35582915342729965,
+            -0.3668353893744987,
+            0.27589717732596913,
+            -0.005885784296779082,
+        ],
+    ),
+    (
+        176_400,
+        [
+            1.5372169710012846,
+            0.08846970098054402,
+            -0.47428030851364156,
+            -0.4309482169177645,
+            -0.10774665629815844,
+            0.20172882739233605,
+            0.3004117211758287,
+            0.12294095218214496,
+            -0.2640179629664458,
+        ],
+    ),
+    (
+        192_000,
+        [
+            1.4771435221937659,
+            0.1649440707143121,
+            -0.41400985184673267,
+            -0.4457934042531255,
+            -0.17390794820411468,
+            0.15025914553992842,
+            0.31498172933506813,
+            0.18491499307199047,
+            -0.27933094099308076,
+        ],
+    ),
+];
+
+/// The error-feedback coefficients `Shaped` uses at `sample_rate` (the table
+/// with the largest design rate not above it), or `None` below 44.1 kHz,
+/// where `Shaped` falls back to plain TPDF.
+pub fn noise_shaper(sample_rate: u32) -> Option<&'static [f64; SHAPER_ORDER]> {
+    SHAPERS
+        .iter()
+        .rev()
+        .find(|(rate, _)| *rate <= sample_rate)
+        .map(|(_, h)| h)
+}
+
+/// xoshiro256++ (Blackman & Vigna, public domain / CC0), seeded through
+/// SplitMix64.  Small, fast and good enough for audio dither; no dependency.
+#[derive(Clone, Debug)]
+struct Rng {
+    s: [u64; 4],
+}
+
+impl Rng {
+    fn new(seed: u64) -> Self {
+        let mut z = seed;
+        let mut splitmix = move || {
+            z = z.wrapping_add(0x9e37_79b9_7f4a_7c15);
+            let mut x = z;
+            x = (x ^ (x >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+            x = (x ^ (x >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+            x ^ (x >> 31)
+        };
+        Rng {
+            s: [splitmix(), splitmix(), splitmix(), splitmix()],
+        }
+    }
+
+    #[inline]
+    fn next_u64(&mut self) -> u64 {
+        let result = self.s[0]
+            .wrapping_add(self.s[3])
+            .rotate_left(23)
+            .wrapping_add(self.s[0]);
+        let t = self.s[1] << 17;
+        self.s[2] ^= self.s[0];
+        self.s[3] ^= self.s[1];
+        self.s[1] ^= self.s[2];
+        self.s[0] ^= self.s[3];
+        self.s[2] ^= t;
+        self.s[3] = self.s[3].rotate_left(45);
+        result
+    }
+
+    /// Uniform in [0, 1) with 53 bits of precision.
+    #[inline]
+    fn uniform(&mut self) -> f64 {
+        ((self.next_u64() >> 11) as f64) * (1.0 / 9_007_199_254_740_992.0)
+    }
+}
+
+/// TPDF dither noise of ±1 LSB (two uniform draws), for a path that has no
+/// [`Quantizer`]: Direct / bypass when the digital volume is not unity.
+/// Allocation-free; a fixed seed makes it reproducible.
+pub struct TpdfDither {
+    rng: Rng,
+    /// Per channel, output frames of dither left since the last non-zero
+    /// input sample (see [`Self::keep_dithering`]).
+    hold: [u32; TPDF_HOLD_CHANNELS],
+}
+
+/// Channels with their own dither hold: as many as the engine runs
+/// ([`crate::chain::MAX_CHANNELS`], 512 bytes of counters). A wider stream
+/// (bypass does not build a chain to refuse it) shares the last counter.
+pub const TPDF_HOLD_CHANNELS: usize = crate::chain::MAX_CHANNELS;
+
+impl TpdfDither {
+    pub fn new(seed: u64) -> Self {
+        Self {
+            rng: Rng::new(seed),
+            hold: [0; TPDF_HOLD_CHANNELS],
+        }
+    }
+
+    /// Whether channel `ch` is dithered this output frame: from a non-zero
+    /// input sample on, and for `hold_frames` frames after the last one, so
+    /// a sparse signal does not switch the noise on and off at the block
+    /// rate; after that the channel is digital silence again (a DAC's
+    /// auto-mute sees exact zeros). Call once per channel per frame.
+    #[inline]
+    pub fn keep_dithering(&mut self, ch: usize, nonzero: bool, hold_frames: u32) -> bool {
+        let h = &mut self.hold[ch.min(TPDF_HOLD_CHANNELS - 1)];
+        if nonzero {
+            *h = hold_frames;
+            true
+        } else if *h > 0 {
+            *h -= 1;
+            true
+        } else {
+            false
+        }
+    }
+
+    /// One sample of noise in LSBs, in (-1, 1).
+    #[inline]
+    pub fn next_lsb(&mut self) -> f64 {
+        self.rng.uniform() + self.rng.uniform() - 1.0
+    }
+}
+
+pub struct Quantizer {
+    bits: u32,
+    kind: DitherKind,
+    channels: usize,
+    seed: u64,
+    rng: Rng,
+    /// Feedback filter for `Shaped` (`None`: no shaping at this rate).
+    shaper: Option<&'static [f64; SHAPER_ORDER]>,
+    /// Per channel, the most recent total errors (`[e[n-1], e[n-2], ...]`).
+    error: Vec<[f64; SHAPER_ORDER]>,
+    pcm: Vec<pcm::Channel>,
+}
+
+/// Output rate assumed by [`Quantizer::new`]. The 44.1 kHz shaper keeps its
+/// noise below ~20 kHz-equivalent at any higher rate, so it is the safe
+/// choice when the rate is unknown.
+pub const DEFAULT_SHAPER_RATE: u32 = 44_100;
+
+impl Quantizer {
+    /// `cfg.bits` is the target resolution (16..=32). `seed` makes the dither
+    /// noise reproducible for tests. `Shaped` uses the 44.1 kHz filter; use
+    /// [`Quantizer::with_sample_rate`] when the output rate is known.
+    pub fn new(cfg: &OutputConfig, channels: usize, seed: u64) -> Self {
+        Self::with_sample_rate(cfg, channels, seed, DEFAULT_SHAPER_RATE)
+    }
+
+    /// Like [`Quantizer::new`], with the noise shaper chosen for the output
+    /// `sample_rate` (see the module docs).
+    pub fn with_sample_rate(
+        cfg: &OutputConfig,
+        channels: usize,
+        seed: u64,
+        sample_rate: u32,
+    ) -> Self {
+        let bits = cfg.bits.clamp(1, 32);
+        let shaper = match cfg.dither {
+            DitherKind::Shaped => noise_shaper(sample_rate),
+            _ => None,
+        };
+        Quantizer {
+            bits,
+            kind: cfg.dither,
+            channels,
+            seed,
+            rng: Rng::new(seed),
+            shaper,
+            error: vec![[0.0; SHAPER_ORDER]; channels],
+            pcm: (0..channels)
+                .map(|ch| pcm::Channel::new(seed, ch))
+                .collect(),
+        }
+    }
+
+    pub fn kind(&self) -> DitherKind {
+        self.kind
+    }
+
+    /// Effective bit depth after clamping to 1..=32.
+    pub fn bits(&self) -> u32 {
+        self.bits
+    }
+
+    /// The error-feedback coefficients in use (`None` unless `Shaped` at a
+    /// rate of 44.1 kHz or more).
+    pub fn shaper(&self) -> Option<&'static [f64]> {
+        self.shaper.map(|h| &h[..])
+    }
+
+    /// `out.len()` must equal `frames * channels`.
+    pub fn process(&mut self, input: &[&[f64]], out: &mut [i32]) -> ClipStats {
+        self.process_with(input, out, |_| {})
+    }
+
+    /// [`Self::process`], calling `on_clip(frame)` for every clipped sample
+    /// (once per clipped channel). Allocation-free.
+    pub fn process_with(
+        &mut self,
+        input: &[&[f64]],
+        out: &mut [i32],
+        mut on_clip: impl FnMut(usize),
+    ) -> ClipStats {
+        let channels = self.channels.min(input.len());
+        let frames = if channels == 0 { 0 } else { input[0].len() };
+        debug_assert_eq!(
+            out.len(),
+            frames * self.channels,
+            "out must be frames * channels"
+        );
+
+        let scale = 2f64.powi(self.bits as i32 - 1);
+        let shift = 32 - self.bits;
+        let max_q = (1i64 << (self.bits - 1)) - 1;
+        let min_q = -(1i64 << (self.bits - 1));
+        let dither = self.kind != DitherKind::None;
+
+        #[cfg(all(target_family = "wasm", target_feature = "simd128"))]
+        if self.shaper.is_none()
+            && matches!(self.kind, DitherKind::None | DitherKind::Tpdf)
+            && channels >= 2
+        {
+            return self.process_wasm_simd(input, out, channels, frames, &mut on_clip);
+        }
+
+        let mut stats = ClipStats {
+            measured: frames > 0 && channels > 0,
+            ..ClipStats::default()
+        };
+
+        for frame in 0..frames {
+            for ch in 0..channels {
+                let x = input[ch][frame];
+                if x.is_finite() {
+                    let a = x.abs();
+                    stats.peak = stats.peak.max(a);
+                    let slot = &mut stats.peak_ch[ch.min(MAX_CLIP_CHANNELS - 1)];
+                    *slot = slot.max(a);
+                }
+
+                if !matches!(
+                    self.kind,
+                    DitherKind::None | DitherKind::Tpdf | DitherKind::Shaped
+                ) {
+                    if x.is_nan() {
+                        self.pcm[ch].clear_filter();
+                        out[frame * self.channels + ch] = 0;
+                        continue;
+                    }
+                    let v = x.clamp(-1.0, 1.0) * (scale - 1.0 - pcm::headroom(self.kind));
+                    let q = self.pcm[ch].sample(self.kind, v);
+                    if x.abs() > 1.0 || q > max_q as f64 || q < min_q as f64 {
+                        stats.clipped += 1;
+                        stats.clipped_ch[ch.min(MAX_CLIP_CHANNELS - 1)] += 1;
+                        on_clip(frame);
+                    }
+                    // Headroom alone cannot prevent every overflow. Saturate
+                    // only the packed output: sample() has already stored the
+                    // clean-input error using the UNCLAMPED q, so the loop's
+                    // recurrence and non-overloaded statistics stay unchanged.
+                    let packed_q = (q as i64).clamp(min_q, max_q);
+                    out[frame * self.channels + ch] = (packed_q * (1i64 << shift)) as i32;
+                    continue;
+                }
+
+                // v = x - H(e): the value the quantizer is asked to produce.
+                let mut v = x * scale;
+                if let Some(h) = self.shaper {
+                    let e = &self.error[ch];
+                    let mut feedback = 0.0;
+                    for k in 0..SHAPER_ORDER {
+                        feedback += h[k] * e[k];
+                    }
+                    v -= feedback;
+                }
+                let u = if dither {
+                    // TPDF ±1 LSB from two uniform draws.
+                    v + (self.rng.uniform() + self.rng.uniform() - 1.0)
+                } else {
+                    v
+                };
+
+                if u.is_nan() {
+                    // A NaN sample cannot be quantized; emit silence rather
+                    // than poisoning the shaping state forever.
+                    self.error[ch] = [0.0; SHAPER_ORDER];
+                    out[frame * self.channels + ch] = 0;
+                    continue;
+                }
+
+                // Ties to even: unbiased, and what other S32 paths do.
+                let q = u.round_ties_even() as i64;
+                let clipped = q > max_q || q < min_q;
+                let saturated = q.clamp(min_q, max_q);
+                if clipped {
+                    stats.clipped += 1;
+                    stats.clipped_ch[ch.min(MAX_CLIP_CHANNELS - 1)] += 1;
+                    on_clip(frame);
+                }
+                if self.shaper.is_some() {
+                    // Total error e = y - v (dither included). A saturated
+                    // sample's error is limited to the unsaturated range so
+                    // the loop never tries to "repay" a clip.
+                    let mut e = saturated as f64 - v;
+                    if clipped {
+                        e = e.clamp(-MAX_ERROR_LSB, MAX_ERROR_LSB);
+                    }
+                    let hist = &mut self.error[ch];
+                    hist.copy_within(0..SHAPER_ORDER - 1, 1);
+                    hist[0] = e;
+                }
+
+                out[frame * self.channels + ch] = (saturated * (1i64 << shift)) as i32;
+            }
+        }
+        stats
+    }
+
+    /// Clear filter/error state and restart the dither noise sequence from the
+    /// construction seed, so a reset stream is reproducible.
+    pub fn reset(&mut self) {
+        self.rng = Rng::new(self.seed);
+        self.error.fill([0.0; SHAPER_ORDER]);
+        for (ch, state) in self.pcm.iter_mut().enumerate() {
+            *state = pcm::Channel::new(self.seed, ch);
+        }
+    }
+}
+
+#[cfg(all(target_family = "wasm", target_feature = "simd128"))]
+impl Quantizer {
+    /// Explicit wasm SIMD128 form of the plain (no shaper) None/Tpdf loop:
+    /// two channels at a time through `f64x2`, with the dither draws in the
+    /// scalar order and every value rounded to nearest ties-to-even in
+    /// `f64x2`. The samples, RNG sequence, statistics and callback order are
+    /// bit for bit the scalar path's.
+    fn process_wasm_simd<F: FnMut(usize)>(
+        &mut self,
+        input: &[&[f64]],
+        out: &mut [i32],
+        channels: usize,
+        frames: usize,
+        on_clip: &mut F,
+    ) -> ClipStats {
+        use core::arch::wasm32::*;
+
+        let scale = 2f64.powi(self.bits as i32 - 1);
+        let shift = 32 - self.bits;
+        let max_q = (1i64 << (self.bits - 1)) - 1;
+        let min_q = -(1i64 << (self.bits - 1));
+        let dither = self.kind != DitherKind::None;
+        let scale2 = f64x2_splat(scale);
+        let mut stats = ClipStats {
+            measured: frames > 0 && channels > 0,
+            ..ClipStats::default()
+        };
+        for frame in 0..frames {
+            let base = frame * self.channels;
+            let mut ch = 0usize;
+            while ch + 1 < channels {
+                let xs = [input[ch][frame], input[ch + 1][frame]];
+                let v = f64x2_mul(f64x2(xs[0], xs[1]), scale2);
+                let u = if dither {
+                    let d0 = self.rng.uniform() + self.rng.uniform() - 1.0;
+                    let d1 = self.rng.uniform() + self.rng.uniform() - 1.0;
+                    f64x2_add(v, f64x2(d0, d1))
+                } else {
+                    v
+                };
+                let us = [f64x2_extract_lane::<0>(u), f64x2_extract_lane::<1>(u)];
+                let r = f64x2_nearest(u);
+                let rs = [f64x2_extract_lane::<0>(r), f64x2_extract_lane::<1>(r)];
+                for lane in 0..2 {
+                    let c = ch + lane;
+                    let x = xs[lane];
+                    if x.is_finite() {
+                        let a = x.abs();
+                        stats.peak = stats.peak.max(a);
+                        let slot = &mut stats.peak_ch[c.min(MAX_CLIP_CHANNELS - 1)];
+                        *slot = slot.max(a);
+                    }
+                    if us[lane].is_nan() {
+                        self.error[c] = [0.0; SHAPER_ORDER];
+                        out[base + c] = 0;
+                        continue;
+                    }
+                    let q = rs[lane] as i64;
+                    let clipped = q > max_q || q < min_q;
+                    let saturated = q.clamp(min_q, max_q);
+                    if clipped {
+                        stats.clipped += 1;
+                        stats.clipped_ch[c.min(MAX_CLIP_CHANNELS - 1)] += 1;
+                        on_clip(frame);
+                    }
+                    out[base + c] = (saturated * (1i64 << shift)) as i32;
+                }
+                ch += 2;
+            }
+            while ch < channels {
+                let c = ch;
+                let x = input[c][frame];
+                if x.is_finite() {
+                    let a = x.abs();
+                    stats.peak = stats.peak.max(a);
+                    let slot = &mut stats.peak_ch[c.min(MAX_CLIP_CHANNELS - 1)];
+                    *slot = slot.max(a);
+                }
+                let v = x * scale;
+                let u = if dither {
+                    v + (self.rng.uniform() + self.rng.uniform() - 1.0)
+                } else {
+                    v
+                };
+                if u.is_nan() {
+                    self.error[c] = [0.0; SHAPER_ORDER];
+                    out[base + c] = 0;
+                } else {
+                    let q = u.round_ties_even() as i64;
+                    let clipped = q > max_q || q < min_q;
+                    let saturated = q.clamp(min_q, max_q);
+                    if clipped {
+                        stats.clipped += 1;
+                        stats.clipped_ch[c.min(MAX_CLIP_CHANNELS - 1)] += 1;
+                        on_clip(frame);
+                    }
+                    out[base + c] = (saturated * (1i64 << shift)) as i32;
+                }
+                ch += 1;
+            }
+        }
+        stats
+    }
+}
+
+#[cfg(test)]
+mod tests;

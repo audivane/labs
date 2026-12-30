@@ -1,0 +1,5 @@
+/* Page-level styles for the standalone shell only. Components style
+   themselves with rc- classes in styles/roomcal.css. */
+* { box-sizing: border-box; }
+html, body, #root { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--fg); font: 13px/1.45 var(--font); -webkit-font-smoothing: antialiased; -webkit-text-size-adjust: 100%; }
